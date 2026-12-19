@@ -33,7 +33,7 @@ jobs:
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           # Renovate's github-actions manager updates it.
-          version: v2.15.0
+          version: v2.16.0
       - run: make tidy-check vet test build
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
