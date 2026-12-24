@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -370,11 +371,30 @@ func (c *Client) record(endpoint, code string) {
 	}
 }
 
-// retryAfter returns the wait a Retry-After header (in seconds) asks for, or 0.
+// retryAfter returns the wait a Retry-After header (delay-seconds or
+// HTTP-date) asks for, capped at maxRetryAfter, or 0 when absent or invalid.
 func retryAfter(h http.Header) time.Duration {
-	secs, err := strconv.Atoi(h.Get("Retry-After"))
-	if err != nil || secs <= 0 {
+	raw := strings.TrimSpace(h.Get("Retry-After"))
+	if raw == "" {
 		return 0
 	}
-	return min(time.Duration(secs)*time.Second, maxRetryAfter)
+	secs, err := strconv.ParseInt(raw, 10, 64)
+	if err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		if secs >= int64(maxRetryAfter/time.Second) {
+			return maxRetryAfter
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if errors.Is(err, strconv.ErrRange) && !strings.HasPrefix(raw, "-") {
+		return maxRetryAfter
+	}
+	if at, err := http.ParseTime(raw); err == nil {
+		if d := time.Until(at); d > 0 {
+			return min(d, maxRetryAfter)
+		}
+	}
+	return 0
 }

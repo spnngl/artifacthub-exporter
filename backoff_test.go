@@ -37,3 +37,43 @@ func TestRateLimitBackoffIsLongerThanServerErrorBackoff(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryAfter(t *testing.T) {
+	now := time.Now().UTC()
+	for name, tc := range map[string]struct {
+		value string
+		want  time.Duration
+		min   time.Duration
+		max   time.Duration
+	}{
+		"empty":          {value: "", want: 0},
+		"zero":           {value: "0", want: 0},
+		"negative":       {value: "-5", want: 0},
+		"seconds":        {value: " 12 ", want: 12 * time.Second},
+		"capped":         {value: "120", want: maxRetryAfter},
+		"duration ovf":   {value: "9223372037", want: maxRetryAfter},
+		"int64 overflow": {value: "99999999999999999999999999", want: maxRetryAfter},
+		"neg overflow":   {value: "-99999999999999999999999999", want: 0},
+		"invalid":        {value: "later", want: 0},
+		"past date":      {value: now.Add(-10 * time.Second).Format(http.TimeFormat), want: 0},
+		"far future":     {value: now.Add(10 * time.Minute).Format(http.TimeFormat), want: maxRetryAfter},
+		"near future":    {value: now.Add(5 * time.Second).Format(http.TimeFormat), min: 3 * time.Second, max: 6 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := http.Header{}
+			if tc.value != "" {
+				h.Set("Retry-After", tc.value)
+			}
+			got := retryAfter(h)
+			if tc.max > 0 {
+				if got < tc.min || got > tc.max {
+					t.Errorf("retryAfter(%q) = %s, want within [%s, %s]", tc.value, got, tc.min, tc.max)
+				}
+				return
+			}
+			if got != tc.want {
+				t.Errorf("retryAfter(%q) = %s, want %s", tc.value, got, tc.want)
+			}
+		})
+	}
+}
